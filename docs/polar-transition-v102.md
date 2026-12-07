@@ -27,3 +27,7 @@ Recovery: store the prior Polar registration in VS Code SecretStorage separately
 UX: confirmed device-limit responses receive a specific message and Polar portal action. Licence Status uses a native Quick Pick with individual fields and a portal action rather than a long notification. No changes to signed offline licence format, public key, import service or cache schema. No new dependencies.
 
 Qualification still required: compile and full regression suite after this commit; repeat remote disable/restore with the same registration and verify count does not increase; portal deletion then replacement; actual device-limit error; running MCP entitlement changes, online outage/recovery, actual trial expiry, offline restart and disconnected MCP/Pro operation. Do not switch the website or publish until these checks are resolved.
+
+### Commercial UI lock scope
+
+Live dogfood reported activation command unresponsive while the licence status picker still showed a valid offline entitlement. Source inspection identified that commercial commands held the mutation queue across input dialogs, confirmation dialogs and notifications. The queue now covers state and provider mutations only. Confirmation identity is checked again inside the queue to prevent stale confirmations clearing a different licence. Background refresh remains serialized with actual mutations. Added queue regression tests; live command responsiveness must be rechecked. Offline signing and verification are unchanged.
