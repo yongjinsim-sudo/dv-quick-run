@@ -2,7 +2,7 @@ import { createCapabilityManifest } from "../capabilityManifest.js";
 import { getDefaultEnabledCapabilityIds } from "../capabilityRegistry.js";
 import { createStoredEntitlementCache } from "../entitlementCache.js";
 import type { StoredEntitlementCache } from "../entitlementCache.js";
-import type { OnlineLicenseActivationClient, OnlineLicenseActivationResult } from "./onlineLicenseClient.js";
+import type { OnlineLicenseActivationClient, OnlineLicenseActivationResult, OnlineDeviceRegistration } from "./onlineLicenseClient.js";
 
 export const onlineEntitlementRefreshIntervalDays = 7;
 export const onlineEntitlementGraceDays = 30;
@@ -14,6 +14,7 @@ export const polarLeaseMinutes = 15;
 export interface ActivateOnlineProInput {
   licenseKey: string;
   instanceName: string;
+  registration?: OnlineDeviceRegistration;
   client: OnlineLicenseActivationClient;
   persistCache: (cache: StoredEntitlementCache) => Promise<void>;
   now?: Date;
@@ -72,7 +73,7 @@ export function createOnlineEntitlementCache(activation: OnlineLicenseActivation
 }
 
 export async function activateOnlinePro(input: ActivateOnlineProInput): Promise<ActivateOnlineProResult> {
-  const activation = await input.client.activateLicense(input.licenseKey, input.instanceName);
+  const activation = await input.client.activateLicense(input.licenseKey, input.instanceName, input.registration);
 
   if (activation.status !== "valid") {
     return {

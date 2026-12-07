@@ -2,6 +2,12 @@ import * as vscode from "vscode";
 import { createOnlineLicenseClient, providerForNewLicense } from "../../product/capabilities/onlineActivation/onlineLicenseClientFactory.js";
 import { runCommercialOperation } from "../../product/capabilities/onlineActivation/commercialOperationLock.js";
 import { formatEntitlementSupporterTag } from "../../product/capabilities/entitlementTypes.js";
+import { readOnlineLicenseKey, storeOnlineLicenseKey, readPolarRegistration, storePolarRegistration, polarRegistrationFromEntitlement } from "../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js";
+
+const polarCustomerPortal = "https://polar.sh/dv-forgelab/portal";
+async function openPolarPortal(): Promise<void> {
+  await vscode.env.openExternal(vscode.Uri.parse(polarCustomerPortal));
+}
 
 async function refreshCommercialCapabilityContexts(): Promise<void> {
   const { canRunCrossEnvironmentDiff, shouldShowComparisonTeaser } = await import("../../product/capabilities/capabilityResolver.js");
@@ -56,17 +62,22 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
 
   const { persistEntitlementCache, resolveEntitlement } = await import("../../product/capabilities/entitlementResolver.js");
   const existing = resolveEntitlement();
-  if (existing.source === "online" && existing.providerInstanceId) {
+  const provider = providerForNewLicense(licenseKey);
+  const priorKey = await readOnlineLicenseKey(context.secrets);
+  const sameKey = priorKey?.trim() === licenseKey.trim();
+  if (existing.source === "online" && existing.providerInstanceId && !(provider === "polar" && sameKey && existing.provider === "polar")) {
     await vscode.window.showWarningMessage("An online device activation already exists. Deactivate it before activating another licence.");
     return;
   }
-  const client = await createOnlineLicenseClient(providerForNewLicense(licenseKey));
+  const registration = provider === "polar"
+    ? (sameKey ? polarRegistrationFromEntitlement(existing) : undefined) ?? await readPolarRegistration(context.secrets, licenseKey)
+    : undefined;
+  const client = await createOnlineLicenseClient(provider);
   if (!client) {
     await vscode.window.showWarningMessage("Unrecognized DVQR licence key format. Check the key in your customer portal.");
     return;
   }
   const { activateOnlinePro } = await import("../../product/capabilities/onlineActivation/onlineProActivationService.js");
-  const { storeOnlineLicenseKey } = await import("../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js");
   const result = await vscode.window.withProgress({
     location: vscode.ProgressLocation.Notification,
     title: "Activating DVQR Pro...",
@@ -74,8 +85,11 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
   }, async () => activateOnlinePro({
     licenseKey,
     instanceName,
+    registration,
     client,
     persistCache: async (cache) => {
+      const verifiedRegistration = polarRegistrationFromEntitlement(cache);
+      if (verifiedRegistration) await storePolarRegistration(context.secrets, licenseKey, verifiedRegistration);
       await storeOnlineLicenseKey(context.secrets, licenseKey.trim());
       await persistEntitlementCache(cache);
     }
@@ -84,7 +98,10 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
   await refreshCommercialCapabilityContexts();
 
   if (!result.activated) {
-    await vscode.window.showWarningMessage(result.activation.message);
+    const action = provider === "polar"
+      ? await vscode.window.showWarningMessage(result.activation.message, "Open Customer Portal")
+      : await vscode.window.showWarningMessage(result.activation.message);
+    if (action === "Open Customer Portal") await openPolarPortal();
     return;
   }
 
@@ -125,7 +142,16 @@ async function showLicenseStatusCommand(): Promise<void> {
 
   lines.push(`Capabilities: ${enabledCapabilities}`);
 
-  await vscode.window.showInformationMessage(lines.join(" | "));
+  // A structured native Quick Pick avoids a large notification and does not require a new webview.
+  const items: vscode.QuickPickItem[] = lines.map(line => {
+    const split = line.indexOf(": ");
+    return split < 0 ? { label: line } : { label: line.slice(0, split), detail: line.slice(split + 2) };
+  });
+  if (entitlement.provider === "polar" || entitlement.plan === "free") {
+    items.push({ label: "Open Polar Customer Portal", description: "Manage subscription and device activations" });
+  }
+  const selected = await vscode.window.showQuickPick(items, { title: "DV Quick Run — Licence Status", placeHolder: "Licence details and account actions", ignoreFocusOut: true, matchOnDetail: true });
+  if (selected?.label === "Open Polar Customer Portal") await openPolarPortal();
 }
 
 async function deactivateProLicenseCommand(context: vscode.ExtensionContext): Promise<void> {

@@ -2,7 +2,15 @@ import type { EntitlementStatus, EntitlementSupporterTag } from "../entitlementT
 
 export type OnlineLicenseProvider = "polar" | "lemonSqueezy";
 
+export interface OnlineDeviceRegistration {
+  providerLicenseId: string;
+  providerInstanceId: string;
+  providerBenefitId: string;
+}
+export type OnlineLicenseFailureReason = "device_limit" | "registration_missing" | "expired" | "inactive";
+
 export interface OnlineLicenseActivationResult {
+  failureReason?: OnlineLicenseFailureReason;
   status: Extract<EntitlementStatus, "valid" | "invalid" | "expired" | "unavailable">;
   expiresAt: Date | null;
   provider: OnlineLicenseProvider;
@@ -24,7 +32,7 @@ export interface OnlineLicenseDeactivationResult {
 }
 
 export interface OnlineLicenseActivationClient {
-  activateLicense(licenseKey: string, instanceName: string): Promise<OnlineLicenseActivationResult>;
+  activateLicense(licenseKey: string, instanceName: string, registration?: OnlineDeviceRegistration): Promise<OnlineLicenseActivationResult>;
   validateLicense(licenseKey: string, instanceId?: string): Promise<OnlineLicenseActivationResult>;
   deactivateLicense(licenseKey: string, instanceId: string): Promise<OnlineLicenseDeactivationResult>;
 }

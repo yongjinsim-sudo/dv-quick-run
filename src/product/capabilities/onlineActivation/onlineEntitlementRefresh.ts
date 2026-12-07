@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { canRunCrossEnvironmentDiff, shouldShowComparisonTeaser } from "../capabilityResolver.js";
 import { clearEntitlementCache, persistEntitlementCache, resolveEntitlement } from "../entitlementResolver.js";
 import { createOnlineLicenseClient } from "./onlineLicenseClientFactory.js";
-import { readOnlineLicenseKey } from "./onlineEntitlementSecrets.js";
+import { readOnlineLicenseKey, polarRegistrationFromEntitlement, storePolarRegistration } from "./onlineEntitlementSecrets.js";
 import { refreshOnlinePro } from "./onlineProActivationService.js";
 import { runCommercialOperation } from "./commercialOperationLock.js";
 
@@ -35,6 +35,12 @@ export async function refreshOnlineEntitlementIfDue(context: vscode.ExtensionCon
       await clearEntitlementCache();
       await refreshCommercialCapabilityContexts();
       return;
+    }
+    // Migrate registrations created before recovery metadata was introduced.
+    // Failure to save recovery metadata must not prevent explicit invalidation.
+    const registration = polarRegistrationFromEntitlement(entitlement);
+    if (registration) {
+      try { await storePolarRegistration(context.secrets, licenseKey, registration); } catch { /* Recovery is optional; entitlement verification is mandatory. */ }
     }
     await refreshOnlinePro({
       licenseKey, instanceId: entitlement.providerInstanceId, client,
