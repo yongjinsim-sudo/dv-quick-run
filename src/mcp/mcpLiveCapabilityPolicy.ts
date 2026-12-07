@@ -21,10 +21,10 @@ export const DVQR_MCP_COMMERCIAL_BOUNDARY = {
 } as const;
 
 export class DvqrMcpLiveCapabilityPolicy {
-  public constructor(private readonly proEnabled: boolean) {}
+  public constructor(private readonly proEnabled: boolean | (() => boolean)) {}
 
   public decide(tool: DvqrLiveMcpToolDefinition): DvqrMcpCapabilityDecision {
-    const allowed = tool.tier === "free" || this.proEnabled;
+    const allowed = tool.tier === "free" || (typeof this.proEnabled === "function" ? this.proEnabled() : this.proEnabled);
     return {
       allowed,
       availability: allowed ? "available" : "capability_required"

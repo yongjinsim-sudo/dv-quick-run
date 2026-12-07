@@ -1,5 +1,7 @@
 import * as vscode from "vscode";
 import { getCurrentProductPlan } from "../product/capabilities/capabilityResolver.js";
+import { onEntitlementChanged, resolveEntitlement } from "../product/capabilities/entitlementResolver.js";
+import { McpEntitlementLeasePublisher } from "../mcp/mcpEntitlementLease.js";
 import type { EnvironmentContext } from "../services/environmentContext.js";
 import { DVQR_LIVE_MCP_TOOLS } from "../mcp/mcpLiveToolCatalogue.js";
 
@@ -32,6 +34,7 @@ export class LocalMcpLifecycle implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   private readonly statusBarItem: vscode.StatusBarItem;
   private readonly disposables: vscode.Disposable[] = [];
+  private readonly entitlementLease?: McpEntitlementLeasePublisher;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -41,10 +44,15 @@ export class LocalMcpLifecycle implements vscode.Disposable {
     this.statusBarItem.command = "dvQuickRun.showLocalMcpServerStatus";
     this.statusBarItem.name = "DV Quick Run Local MCP";
     this.disposables.push(this.statusBarItem, this.changed);
+    try { this.entitlementLease = new McpEntitlementLeasePublisher(); }
+    catch { /* Managed MCP remains Free if local lease storage is unavailable. */ }
   }
 
   register(): void {
+    const heartbeat = setInterval(() => this.publishEntitlementLease(), 15_000);
     this.disposables.push(
+      { dispose: () => clearInterval(heartbeat) },
+      onEntitlementChanged(() => this.publishEntitlementLease()),
       vscode.lm.registerMcpServerDefinitionProvider(providerId, {
         onDidChangeMcpServerDefinitions: this.changed.event,
         provideMcpServerDefinitions: () => this.provideDefinitions(),
@@ -64,6 +72,7 @@ export class LocalMcpLifecycle implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.entitlementLease?.dispose();
     for (const disposable of this.disposables.splice(0)) {
       disposable.dispose();
     }
@@ -84,7 +93,16 @@ export class LocalMcpLifecycle implements vscode.Disposable {
     };
   }
 
+  private publishEntitlementLease(): void {
+    const entitlement = resolveEntitlement();
+    const deadlines = [entitlement.expiresAt, entitlement.graceExpiresAt]
+      .filter((value): value is string => typeof value === "string")
+      .map((value) => Date.parse(value));
+    this.entitlementLease?.publish(this.isEnabled() && entitlement.plan === "pro", deadlines.length ? Math.min(...deadlines) : undefined);
+  }
+
   refresh(): void {
+    this.publishEntitlementLease();
     this.changed.fire();
     const status = this.getStatus();
     if (!status.enabled) {
@@ -158,12 +176,15 @@ export class LocalMcpLifecycle implements vscode.Disposable {
       return undefined;
     }
 
+    this.publishEntitlementLease();
     server.cwd = workspaceFolder.uri;
     server.env = {
       ...server.env,
       ELECTRON_RUN_AS_NODE: "1",
       DVQR_MCP_ENVIRONMENT_URL: resolvedEnvironment.url,
-      DVQR_MCP_PRO_ENABLED: getCurrentProductPlan() === "pro" ? "true" : "false",
+      DVQR_MCP_PRO_ENABLED: "false",
+      DVQR_MCP_ENTITLEMENT_MANAGED: "true",
+      DVQR_MCP_ENTITLEMENT_LEASE_PATH: this.entitlementLease?.file ?? "",
       DVQR_MCP_SERVER_VERSION: this.context.extension.packageJSON.version as string,
       DVQR_MCP_WORKSPACE_ROOT: workspaceFolder.uri.fsPath
     };

@@ -6,7 +6,7 @@ import { PolarLicenseClient } from "./polarLicenseClient.js";
 // Prefix selects a transport only; a provider-verified identity is required to grant Pro.
 export function providerForNewLicense(key: string): OnlineLicenseProvider | undefined {
   const value = key.trim();
-  if (/^DVQR-(PF|PRO)-[0-9a-f-]{36}$/i.test(value)) return "polar";
+  if (/^DVQR-(PF|PRO)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return "polar";
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return "lemonSqueezy";
   return undefined;
 }

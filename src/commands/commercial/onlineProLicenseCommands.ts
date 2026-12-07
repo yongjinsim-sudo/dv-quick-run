@@ -17,7 +17,7 @@ function formatDate(value: string | null | undefined): string {
 
   const parsed = Date.parse(value);
 
-  return Number.isNaN(parsed) ? value : new Date(parsed).toISOString().slice(0, 10);
+  return Number.isNaN(parsed) ? value : new Date(parsed).toISOString().replace("T", " ").replace(".000Z", " UTC");
 }
 
 function formatEntitlementExpiry(source: string | undefined, expiresAt: string | null | undefined): string {
@@ -106,7 +106,8 @@ async function showLicenseStatusCommand(): Promise<void> {
     `DVQR License Status: ${entitlement.plan.toUpperCase()}`,
     `State: ${entitlement.status ?? "valid"}`,
     `Source: ${entitlement.source ?? "configuration"}`,
-    formatEntitlementExpiry(entitlement.source, entitlement.expiresAt)
+    ...(entitlement.provider ? [`Provider: ${entitlement.provider}`] : []),
+    entitlement.plan === "pro" ? formatEntitlementExpiry(entitlement.source, entitlement.expiresAt) : "Pro entitlement not active"
   ];
 
   if (entitlement.lastVerifiedAt !== undefined) {

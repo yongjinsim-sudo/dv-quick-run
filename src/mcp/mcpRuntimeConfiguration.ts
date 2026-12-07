@@ -1,3 +1,5 @@
+import { readMcpEntitlementLease } from "./mcpEntitlementLease.js";
+
 export interface DvqrMcpRuntimeConfiguration {
   readonly environmentUrl?: string;
   readonly workspaceRoot?: string;
@@ -21,11 +23,16 @@ function normalizeEnvironmentUrl(value: string | undefined): string | undefined 
 
 export function loadDvqrMcpRuntimeConfiguration(env: NodeJS.ProcessEnv = process.env): DvqrMcpRuntimeConfiguration {
   const timeout = Number(env.DVQR_MCP_REQUEST_TIMEOUT_MS ?? "30000");
+  // Capture the extension-owned path once at startup. Do not accept it from
+  // MCP requests, workspace contents, prompts or model-produced data.
+  const managed = env.DVQR_MCP_ENTITLEMENT_MANAGED === "true";
+  const leasePath = env.DVQR_MCP_ENTITLEMENT_LEASE_PATH;
+  const legacyProEnabled = env.DVQR_MCP_PRO_ENABLED?.trim().toLowerCase() === "true";
   return {
     environmentUrl: normalizeEnvironmentUrl(env.DVQR_MCP_ENVIRONMENT_URL),
     workspaceRoot: env.DVQR_MCP_WORKSPACE_ROOT?.trim() || undefined,
     tenantId: env.DVQR_MCP_TENANT_ID?.trim() || undefined,
-    proEnabled: env.DVQR_MCP_PRO_ENABLED?.trim().toLowerCase() === "true",
+    get proEnabled() { return managed ? readMcpEntitlementLease(leasePath) : legacyProEnabled; },
     requestTimeoutMs: Number.isFinite(timeout) && timeout >= 1000 ? timeout : 30000,
     emitTextMirror: env.DVQR_MCP_EMIT_TEXT_MIRROR?.trim().toLowerCase() !== "false",
     textMirrorMaxCharacters: (() => {

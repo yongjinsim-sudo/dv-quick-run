@@ -21,7 +21,7 @@ export async function promptForProAccelerationAccess(surface: string): Promise<b
 
   const message = [
     `DV Quick Run Pro is required for ${scopedSurface}.`,
-    "A 14-day Pro trial is available after store-side trial configuration.",
+    "See DVQR pricing for the available 14-day Pro trial and activation instructions.",
     "Foundational operational understanding remains available in Free. Pro unlocks accelerated workflows such as Cross-Environment Diff, Timeline Reconstruction, reports, replay, and DV ForgeLab reconstruction artifact export."
   ].join(" ");
 

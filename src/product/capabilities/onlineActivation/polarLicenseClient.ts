@@ -40,7 +40,7 @@ export class PolarLicenseClient implements OnlineLicenseActivationClient {
     try {
       const response = await this.fetchImpl(polarLicenseApi + "/" + operation, {
         method: "POST",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        headers: { Accept: "application/json", "Content-Type": "application/json", "Polar-Version": "2026-10" },
         body: JSON.stringify({ ...body, organization_id: polarOrganizationId }),
         redirect: "error",
         signal: abort.signal
