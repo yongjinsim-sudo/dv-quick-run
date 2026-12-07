@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { getCurrentProductPlan } from "../product/capabilities/capabilityResolver.js";
 import { onEntitlementChanged, resolveEntitlement } from "../product/capabilities/entitlementResolver.js";
 import { McpEntitlementLeasePublisher } from "../mcp/mcpEntitlementLease.js";
+import { createManagedMcpLaunchEnvironment } from "../mcp/mcpManagedLaunchEnvironment.js";
 import type { EnvironmentContext } from "../services/environmentContext.js";
 import { DVQR_LIVE_MCP_TOOLS } from "../mcp/mcpLiveToolCatalogue.js";
 
@@ -124,6 +125,9 @@ export class LocalMcpLifecycle implements vscode.Disposable {
       return [];
     }
 
+    // VS Code can launch from the initially supplied definition. Publish and
+    // attach the managed lease at discovery, not only during late resolution.
+    this.publishEntitlementLease();
     const script = vscode.Uri.joinPath(this.context.extensionUri, "out", "mcp", "dvqrMcpStdioServer.js");
     const workspaceFolder = resolveLocalMcpWorkspaceFolder();
     const definition = new vscode.McpStdioServerDefinition(
@@ -132,6 +136,7 @@ export class LocalMcpLifecycle implements vscode.Disposable {
       [script.fsPath],
       {
         ELECTRON_RUN_AS_NODE: "1",
+        ...createManagedMcpLaunchEnvironment(this.entitlementLease?.file),
         DVQR_MCP_SERVER_VERSION: this.context.extension.packageJSON.version as string,
         ...(workspaceFolder ? { DVQR_MCP_WORKSPACE_ROOT: workspaceFolder.uri.fsPath } : {})
       },
@@ -182,9 +187,7 @@ export class LocalMcpLifecycle implements vscode.Disposable {
       ...server.env,
       ELECTRON_RUN_AS_NODE: "1",
       DVQR_MCP_ENVIRONMENT_URL: resolvedEnvironment.url,
-      DVQR_MCP_PRO_ENABLED: "false",
-      DVQR_MCP_ENTITLEMENT_MANAGED: "true",
-      DVQR_MCP_ENTITLEMENT_LEASE_PATH: this.entitlementLease?.file ?? "",
+      ...createManagedMcpLaunchEnvironment(this.entitlementLease?.file),
       DVQR_MCP_SERVER_VERSION: this.context.extension.packageJSON.version as string,
       DVQR_MCP_WORKSPACE_ROOT: workspaceFolder.uri.fsPath
     };
