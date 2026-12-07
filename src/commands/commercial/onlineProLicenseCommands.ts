@@ -60,7 +60,7 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
     return;
   }
 
-  const { persistEntitlementCache, resolveEntitlement } = await import("../../product/capabilities/entitlementResolver.js");
+  const { persistEntitlementCache, resolveEntitlement, clearEntitlementCache } = await import("../../product/capabilities/entitlementResolver.js");
   const existing = resolveEntitlement();
   const provider = providerForNewLicense(licenseKey);
   const priorKey = await readOnlineLicenseKey(context.secrets);
@@ -78,6 +78,9 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
     return;
   }
   const { activateOnlinePro } = await import("../../product/capabilities/onlineActivation/onlineProActivationService.js");
+  if (registration && sameKey && existing.source === "online" && existing.provider === "polar") {
+    try { await storePolarRegistration(context.secrets, licenseKey, registration); } catch { /* Fail closed even if recovery storage is unavailable. */ }
+  }
   const result = await vscode.window.withProgress({
     location: vscode.ProgressLocation.Notification,
     title: "Activating DVQR Pro...",
@@ -95,6 +98,10 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
     }
   }));
 
+  if (!result.activated && result.activation.status !== "unavailable" &&
+      sameKey && existing.source === "online" && existing.provider === "polar") {
+    await clearEntitlementCache();
+  }
   await refreshCommercialCapabilityContexts();
 
   if (!result.activated) {
