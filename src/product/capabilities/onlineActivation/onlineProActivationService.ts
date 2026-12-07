@@ -2,10 +2,14 @@ import { createCapabilityManifest } from "../capabilityManifest.js";
 import { getDefaultEnabledCapabilityIds } from "../capabilityRegistry.js";
 import { createStoredEntitlementCache } from "../entitlementCache.js";
 import type { StoredEntitlementCache } from "../entitlementCache.js";
-import type { OnlineLicenseActivationClient, OnlineLicenseActivationResult } from "./lemonSqueezyLicenseClient.js";
+import type { OnlineLicenseActivationClient, OnlineLicenseActivationResult } from "./onlineLicenseClient.js";
 
 export const onlineEntitlementRefreshIntervalDays = 7;
 export const onlineEntitlementGraceDays = 30;
+// Current Polar public licence response does not expose the subscription/trial deadline.
+// Do not infer it. Bound local authority to a short provider verification lease.
+export const polarRefreshMinutes = 5;
+export const polarLeaseMinutes = 15;
 
 export interface ActivateOnlineProInput {
   licenseKey: string;
@@ -18,6 +22,9 @@ export interface ActivateOnlineProInput {
 export interface RefreshOnlineProInput {
   licenseKey: string;
   instanceId?: string;
+  expectedProviderLicenseId?: string;
+  expectedProviderBenefitId?: string;
+  clearCache: () => Promise<void>;
   client: OnlineLicenseActivationClient;
   persistCache: (cache: StoredEntitlementCache) => Promise<void>;
   now?: Date;
@@ -51,14 +58,15 @@ export function createOnlineEntitlementCache(activation: OnlineLicenseActivation
     cachedAt: now,
     expiresAt: activation.expiresAt,
     lastVerifiedAt: now,
-    refreshDueAt: addDays(now, onlineEntitlementRefreshIntervalDays),
-    graceExpiresAt: addDays(now, onlineEntitlementGraceDays),
+    refreshDueAt: activation.provider === "polar" ? new Date(now.getTime() + polarRefreshMinutes * 60_000) : addDays(now, onlineEntitlementRefreshIntervalDays),
+    graceExpiresAt: activation.provider === "polar" ? new Date(now.getTime() + polarLeaseMinutes * 60_000) : addDays(now, onlineEntitlementGraceDays),
     message: activation.message,
     provider: activation.provider,
     providerLicenseId: activation.providerLicenseId,
     providerInstanceId: activation.providerInstanceId,
     providerProductId: activation.providerProductId,
     providerVariantId: activation.providerVariantId,
+    providerBenefitId: activation.providerBenefitId,
     supporterTags: activation.supporterTags
   });
 }
@@ -85,9 +93,14 @@ export async function activateOnlinePro(input: ActivateOnlineProInput): Promise<
 }
 
 export async function refreshOnlinePro(input: RefreshOnlineProInput): Promise<RefreshOnlineProResult> {
-  const verification = await input.client.validateLicense(input.licenseKey, input.instanceId);
+  let verification = await input.client.validateLicense(input.licenseKey, input.instanceId);
+  if (verification.status === "valid" && ((input.expectedProviderLicenseId !== undefined && verification.providerLicenseId !== input.expectedProviderLicenseId) ||
+    (input.expectedProviderBenefitId !== undefined && verification.providerBenefitId !== input.expectedProviderBenefitId))) {
+    verification = { ...verification, status: "invalid", message: "DVQR online licence identity changed; reactivate your licence." };
+  }
 
   if (verification.status !== "valid") {
+    if (verification.status !== "unavailable") await input.clearCache();
     return {
       refreshed: false,
       verification

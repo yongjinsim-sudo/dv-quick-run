@@ -1,5 +1,6 @@
-import * as os from "os";
 import * as vscode from "vscode";
+import { createOnlineLicenseClient, providerForNewLicense } from "../../product/capabilities/onlineActivation/onlineLicenseClientFactory.js";
+import { runCommercialOperation } from "../../product/capabilities/onlineActivation/commercialOperationLock.js";
 import { formatEntitlementSupporterTag } from "../../product/capabilities/entitlementTypes.js";
 
 async function refreshCommercialCapabilityContexts(): Promise<void> {
@@ -21,7 +22,7 @@ function formatDate(value: string | null | undefined): string {
 
 function formatEntitlementExpiry(source: string | undefined, expiresAt: string | null | undefined): string {
   if (source === "online" && expiresAt === null) {
-    return "Subscription: Active";
+    return "Subscription: provider-verified (no fixed licence expiry reported)";
   }
 
   return `Expires: ${formatDate(expiresAt)}`;
@@ -40,25 +41,32 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
     return;
   }
 
-  const defaultInstanceName = `${os.hostname()} / VS Code`;
+  const defaultInstanceName = "VS Code device";
   const instanceName = await vscode.window.showInputBox({
     title: "Activate DVQR Pro",
-    prompt: "Enter a device name for this activation.",
+    prompt: "Enter a device label to share with the licensing provider.",
     value: defaultInstanceName,
     ignoreFocusOut: true,
-    validateInput: (value) => value.trim().length === 0 ? "Device name is required." : undefined
+    validateInput: (value) => value.trim().length === 0 || value.trim().length > 128 ? "Use a device label of 1–128 characters." : undefined
   });
 
   if (instanceName === undefined) {
     return;
   }
 
-  const { persistEntitlementCache } = await import("../../product/capabilities/entitlementResolver.js");
-  const { LemonSqueezyLicenseClient } = await import("../../product/capabilities/onlineActivation/lemonSqueezyLicenseClient.js");
-  const { resolveLemonSqueezyRuntimeConfig } = await import("../../product/capabilities/onlineActivation/lemonSqueezyRuntimeConfig.js");
+  const { persistEntitlementCache, resolveEntitlement } = await import("../../product/capabilities/entitlementResolver.js");
+  const existing = resolveEntitlement();
+  if (existing.source === "online" && existing.providerInstanceId) {
+    await vscode.window.showWarningMessage("An online device activation already exists. Deactivate it before activating another licence.");
+    return;
+  }
+  const client = await createOnlineLicenseClient(providerForNewLicense(licenseKey));
+  if (!client) {
+    await vscode.window.showWarningMessage("Unrecognized DVQR licence key format. Check the key in your customer portal.");
+    return;
+  }
   const { activateOnlinePro } = await import("../../product/capabilities/onlineActivation/onlineProActivationService.js");
   const { storeOnlineLicenseKey } = await import("../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js");
-  const runtimeConfig = await resolveLemonSqueezyRuntimeConfig();
   const result = await vscode.window.withProgress({
     location: vscode.ProgressLocation.Notification,
     title: "Activating DVQR Pro...",
@@ -66,10 +74,11 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
   }, async () => activateOnlinePro({
     licenseKey,
     instanceName,
-    client: new LemonSqueezyLicenseClient({
-      pathfinderVariantIds: runtimeConfig.pathfinderVariantIds
-    }),
-    persistCache: persistEntitlementCache
+    client,
+    persistCache: async (cache) => {
+      await storeOnlineLicenseKey(context.secrets, licenseKey.trim());
+      await persistEntitlementCache(cache);
+    }
   }));
 
   await refreshCommercialCapabilityContexts();
@@ -79,7 +88,6 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
     return;
   }
 
-  await storeOnlineLicenseKey(context.secrets, licenseKey);
   await vscode.window.showInformationMessage(
     result.cache?.supporterTags?.includes("Pathfinder") === true
       ? "DVQR Pro activated. DVQR Pathfinder • Early Supporter recognition is now active locally."
@@ -162,16 +170,12 @@ async function deactivateProLicenseCommand(context: vscode.ExtensionContext): Pr
     return;
   }
 
-  const { LemonSqueezyLicenseClient } = await import("../../product/capabilities/onlineActivation/lemonSqueezyLicenseClient.js");
-  const { resolveLemonSqueezyRuntimeConfig } = await import("../../product/capabilities/onlineActivation/lemonSqueezyRuntimeConfig.js");
-  const runtimeConfig = await resolveLemonSqueezyRuntimeConfig();
+  const client = await createOnlineLicenseClient(entitlement.provider);
   const result = await vscode.window.withProgress({
     location: vscode.ProgressLocation.Notification,
     title: "Deactivating DVQR Pro...",
     cancellable: false
-  }, async () => new LemonSqueezyLicenseClient({
-    pathfinderVariantIds: runtimeConfig.pathfinderVariantIds
-  }).deactivateLicense(licenseKey, entitlement.providerInstanceId!));
+  }, async () => client ? client.deactivateLicense(licenseKey, entitlement.providerInstanceId!) : { deactivated: false, message: "Unknown licensing provider. Clear the local activation or contact support." });
 
   if (!result.deactivated) {
     const clearLocal = await vscode.window.showWarningMessage(
@@ -193,10 +197,10 @@ async function deactivateProLicenseCommand(context: vscode.ExtensionContext): Pr
 
 export function registerOnlineProLicenseCommands(context: vscode.ExtensionContext): void {
   context.subscriptions.push(vscode.commands.registerCommand("dvQuickRun.activateProLicense", async () => {
-    await activateProLicenseCommand(context);
+    await runCommercialOperation(() => activateProLicenseCommand(context));
   }));
   context.subscriptions.push(vscode.commands.registerCommand("dvQuickRun.licenseStatus", showLicenseStatusCommand));
   context.subscriptions.push(vscode.commands.registerCommand("dvQuickRun.deactivateProLicense", async () => {
-    await deactivateProLicenseCommand(context);
+    await runCommercialOperation(() => deactivateProLicenseCommand(context));
   }));
 }

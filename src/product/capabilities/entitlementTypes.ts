@@ -63,6 +63,7 @@ export interface EntitlementContext {
   providerInstanceId?: string;
   providerProductId?: string;
   providerVariantId?: string;
+  providerBenefitId?: string;
   supporterTags?: EntitlementSupporterTag[];
 }
 

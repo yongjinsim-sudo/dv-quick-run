@@ -23,6 +23,7 @@ export interface StoredEntitlementCache {
   providerInstanceId?: string;
   providerProductId?: string;
   providerVariantId?: string;
+  providerBenefitId?: string;
   supporterTags?: EntitlementSupporterTag[];
 }
 
@@ -35,6 +36,7 @@ export interface EntitlementCacheResolution {
   providerInstanceId?: string;
   providerProductId?: string;
   providerVariantId?: string;
+  providerBenefitId?: string;
   supporterTags?: EntitlementSupporterTag[];
 }
 
@@ -154,6 +156,12 @@ export function normalizeStoredEntitlementCache(value: unknown): StoredEntitleme
     cache.providerVariantId = value.providerVariantId;
   }
 
+  if (typeof value.providerBenefitId === "string") cache.providerBenefitId = value.providerBenefitId;
+  if (cache.source === "online" && cache.provider === "polar") {
+    if (!cache.providerInstanceId || !cache.providerLicenseId || !cache.providerBenefitId || !cache.lastVerifiedAt || !cache.refreshDueAt || !cache.graceExpiresAt) return undefined;
+    if (Date.parse(cache.graceExpiresAt) - Date.parse(cache.lastVerifiedAt) > 15 * 60_000) return undefined;
+  }
+
   const supporterTags = normalizeEntitlementSupporterTags(value.supporterTags);
   if (supporterTags.length > 0) {
     cache.supporterTags = supporterTags;
@@ -174,6 +182,7 @@ export function createStoredEntitlementCache(input: {
   providerInstanceId?: string;
   providerProductId?: string;
   providerVariantId?: string;
+  providerBenefitId?: string;
   lastVerifiedAt?: Date;
   refreshDueAt?: Date;
   graceExpiresAt?: Date;
@@ -219,6 +228,7 @@ export function createStoredEntitlementCache(input: {
   if (input.providerVariantId !== undefined) {
     cache.providerVariantId = input.providerVariantId;
   }
+  if (input.providerBenefitId !== undefined) cache.providerBenefitId = input.providerBenefitId;
   if (input.supporterTags !== undefined && input.supporterTags.length > 0) {
     cache.supporterTags = normalizeEntitlementSupporterTags(input.supporterTags);
   }

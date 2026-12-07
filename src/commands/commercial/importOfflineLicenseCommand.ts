@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { runCommercialOperation } from "../../product/capabilities/onlineActivation/commercialOperationLock.js";
 
 async function refreshCommercialCapabilityContexts(): Promise<void> {
   const { canRunCrossEnvironmentDiff, shouldShowComparisonTeaser } = await import("../../product/capabilities/capabilityResolver.js");
@@ -47,5 +48,5 @@ async function importOfflineLicenseCommand(): Promise<void> {
 }
 
 export function registerImportOfflineLicenseCommand(context: vscode.ExtensionContext): void {
-  context.subscriptions.push(vscode.commands.registerCommand("dvQuickRun.importOfflineLicense", importOfflineLicenseCommand));
+  context.subscriptions.push(vscode.commands.registerCommand("dvQuickRun.importOfflineLicense", () => runCommercialOperation(importOfflineLicenseCommand)));
 }
