@@ -45,3 +45,7 @@ next.config.js.map
 *.secret
 vscode/
 .dvforgelab/
+
+# Generated extension entrypoint (compile output belongs in out/).
+/src/extension.js
+/src/extension.js.map

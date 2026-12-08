@@ -53,7 +53,7 @@ Internal entitlement seed/cache commands are development-only and are hidden fro
 
 Production users should only see public licensing commands such as activation, offline license import, deactivation, and status inspection.
 
-## Commercial Entitlement Boundary (v1.0.2 development contract)
+## Commercial Entitlement Boundary (v1.0.2)
 
 Payment providers establish commercial validity; DVQR resolves entitlement and enforces the existing capability contract. A provider key prefix, customer portal state, stored device registration, model instruction or MCP tool listing is not itself a grant of Pro capability.
 
@@ -63,4 +63,4 @@ Signed offline licences remain independently verifiable with their existing sign
 
 Extension-managed MCP consumes a short-lived local entitlement projection, not a new licensing authority. Pro-only capability checks are dynamic and fail closed when the managed lease is absent, malformed or expired. Free/Pro differences remain commercial capability availability, not stronger evidence authority, expanded Dataverse permissions or relaxed safety boundaries.
 
-The live pricing website and Marketplace release must be coordinated separately; these notes describe the unreleased feature branch.
+Commercial checkout and Marketplace publication are coordinated independently of entitlement implementation.

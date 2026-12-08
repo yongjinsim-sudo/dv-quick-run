@@ -1,7 +1,6 @@
 # DV Quick Run
 
-> **v1.0.2 development preview — Polar licensing transition and entitlement lifecycle improvements.**
-> The current published baseline is v1.0.1. The changes described here are pending release qualification and coordinated commercial cutover.
+> **DV Quick Run v1.0.2 — Polar licensing transition and entitlement lifecycle improvements.**
 
 **Understand Dataverse applications. Investigate operational behaviour. Stay grounded in evidence.**
 
@@ -255,7 +254,7 @@ Free safety = Pro safety
 | Advanced handoff/reporting workflows |  | ✓ |
 | Online / Offline Pro licensing |  | ✓ |
 
-The upcoming v1.0.2 Polar online plans support a **14-day card-free Pro trial** for evaluating the complete investigation workflow. Check the official pricing page for currently available offers.
+The v1.0.2 Polar online plans support a **14-day card-free Pro trial** for evaluating the complete investigation workflow. Check the official pricing page for currently available offers.
 
 ---
 
@@ -619,7 +618,7 @@ DV Quick Run is available in Free and Pro editions.
 
 Pricing: https://www.dvquickrun.com/pricing
 
-Use the official pricing page for purchases. The v1.0.2 development branch introduces Polar for new online subscriptions and retains a transitional Lemon Squeezy route for existing compatible online keys. The live pricing page remains on the existing provider until the coordinated release.
+Use the official pricing page for purchases. v1.0.2 supports Polar for new online subscriptions and retains a transitional Lemon Squeezy route for existing compatible online keys. Check the official pricing page for current purchasing options.
 
 Online activation in v1.0.2 supports three registered devices per Polar licence. The Polar customer portal manages subscriptions, invoices and device registrations. New online plans support a 14-day trial without a payment method at signup; signed Offline Pro licensing is separate.
 

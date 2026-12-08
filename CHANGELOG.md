@@ -6,7 +6,7 @@ This project follows the principles of [Keep a Changelog](https://keepachangelog
 
 ---
 
-## DV Quick Run v1.0.2 — Polar Licensing Transition (Unreleased)
+## DV Quick Run v1.0.2 — Polar Licensing Transition
 
 A focused commercial lifecycle release. The stable v1 investigation, evidence, execution and Free/Pro capability contracts remain unchanged.
 
@@ -41,7 +41,7 @@ A focused commercial lifecycle release. The stable v1 investigation, evidence, e
 - Running MCP Pro → Free → Pro transition verified against the same process using a read-only Pro tool.
 - Existing offline licence import, more than fifteen minutes disconnected and disconnected extension-host restart demonstrated; offline MCP lease publication verified. A disconnected cloud Copilot invocation was not possible.
 - Compact Free, Offline Pro and Online Pro status views, local dates and capability lists visually verified. The revised fourth-device message has mocked coverage; repeat live message test waived after the original enforcement test.
-- Final full regression suite, packaged VSIX qualification, actual trial-driven benefit revocation, version alignment and coordinated website/Marketplace release remain pending. No release date claimed.
+- Manual licence revocation and recovery were verified; natural trial-driven benefit revocation has not yet been observed. Final full-suite and packaged VSIX qualification results have not yet been recorded. Website and Marketplace publication are separate from source versioning.
 
 ---
 
