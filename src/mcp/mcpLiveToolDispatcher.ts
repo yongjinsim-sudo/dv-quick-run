@@ -114,7 +114,7 @@ export class DvqrMcpLiveToolDispatcher {
     private readonly freeAdapter = new DvqrMcpFreeApplicationAdapter(config),
     private readonly foundation = new DvqrMcpServerFoundation()
   ) {
-    this.capabilityPolicy = new DvqrMcpLiveCapabilityPolicy(config.proEnabled);
+    this.capabilityPolicy = new DvqrMcpLiveCapabilityPolicy(() => config.proEnabled);
     this.portableTextOptions = {
       enabled: config.emitTextMirror,
       maxCharacters: config.textMirrorMaxCharacters

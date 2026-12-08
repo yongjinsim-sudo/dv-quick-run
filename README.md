@@ -1,6 +1,6 @@
 # DV Quick Run
 
-> **DV Quick Run v1.0.1 — Capability Explorer usability update.**
+> **DV Quick Run v1.0.2 — Polar licensing transition and entitlement lifecycle improvements.**
 
 **Understand Dataverse applications. Investigate operational behaviour. Stay grounded in evidence.**
 
@@ -254,7 +254,7 @@ Free safety = Pro safety
 | Advanced handoff/reporting workflows |  | ✓ |
 | Online / Offline Pro licensing |  | ✓ |
 
-A **14-day Pro Trial** is available for evaluating the complete investigation workflow.
+The v1.0.2 Polar online plans support a **14-day card-free Pro trial** for evaluating the complete investigation workflow. Check the official pricing page for currently available offers.
 
 ---
 
@@ -357,6 +357,8 @@ DV Quick Run remembers MCP enablement per workspace. VS Code starts the extensio
 ## Local MCP
 
 DV Quick Run owns its local MCP lifecycle inside the extension. The Hub shows the selected environment, mode, tool count, authentication guidance and traffic-light health state.
+
+In v1.0.2, the extension-owned MCP server checks the current managed entitlement at tool invocation time. Pro-only tools become unavailable when Pro entitlement is withdrawn, and become available again when a valid Pro entitlement is restored, without requiring an MCP restart. The tool catalogue can still describe Pro tools in Free mode; listing a tool is not authorization to execute it. Dataverse access continues to depend on the selected environment and the user's Azure CLI identity and Dataverse permissions.
 
 The foundational MCP surface is deliberately bounded. It supports metadata understanding, relationship intelligence, natural-language querying and evidence acquisition without turning the assistant into an unrestricted Dataverse administrator.
 
@@ -616,7 +618,9 @@ DV Quick Run is available in Free and Pro editions.
 
 Pricing: https://www.dvquickrun.com/pricing
 
-Purchase: https://dvforgelab.lemonsqueezy.com
+Use the official pricing page for purchases. v1.0.2 supports Polar for new online subscriptions and retains a transitional Lemon Squeezy route for existing compatible online keys. Check the official pricing page for current purchasing options.
+
+Online activation in v1.0.2 supports three registered devices per Polar licence. The Polar customer portal manages subscriptions, invoices and device registrations. New online plans support a 14-day trial without a payment method at signup; signed Offline Pro licensing is separate.
 
 Activate Online Pro from the Command Palette:
 
@@ -630,11 +634,25 @@ Inspect entitlement:
 DV Quick Run: License Status
 ```
 
+Licence Status displays the current plan, entitlement state, source, applicable verification deadlines in local time, supporter recognition where applicable, and a separate list of registered enabled capabilities. The Polar customer portal action is available for Polar or Free status.
+
+For Polar Online Pro, DVQR normally revalidates every five minutes. If Polar is temporarily unreachable, previously verified Pro access is bounded by a maximum fifteen-minute lease from the last successful verification (or an earlier licence expiry). After that deadline DVQR falls back to Free; reconnecting permits automatic recovery if the provider confirms the same activation. A definitive provider denial withdraws Pro immediately when received. If the licence is subsequently restored, use Activate Pro License with the same key to recover the previous device registration when still valid.
+
+To release an online device, use:
+
+```text
+DV Quick Run: Deactivate Pro License
+```
+
+You can also manage Polar registrations through the customer portal. Do not share activation keys. DVQR licensing is separate from Dataverse authentication.
+
 Restricted or disconnected environments can use signed Offline Pro licensing:
 
 ```text
 DV Quick Run: Import Offline License
 ```
+
+Existing valid signed offline licences remain compatible with v1.0.2; their original signed expiry and verification contract are unchanged. They do not require Polar connectivity, online verification leases or Polar device registrations. Offline entitlement does not make remote Dataverse or cloud AI services available without connectivity.
 
 ---
 

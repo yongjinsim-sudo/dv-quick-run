@@ -1,30 +1,19 @@
-import * as os from "os";
 import * as vscode from "vscode";
-import { formatEntitlementSupporterTag } from "../../product/capabilities/entitlementTypes.js";
+import { createOnlineLicenseClient, providerForNewLicense } from "../../product/capabilities/onlineActivation/onlineLicenseClientFactory.js";
+import { runCommercialOperation } from "../../product/capabilities/onlineActivation/commercialOperationLock.js";
+import { createLicenseStatusPresentation, type LicenseStatusRow } from "./licenseStatusPresentation.js";
+import { readOnlineLicenseKey, storeOnlineLicenseKey, readPolarRegistration, storePolarRegistration, polarRegistrationFromEntitlement } from "../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js";
+
+const polarCustomerPortal = "https://polar.sh/dv-forgelab/portal";
+async function openPolarPortal(): Promise<void> {
+  await vscode.env.openExternal(vscode.Uri.parse(polarCustomerPortal));
+}
 
 async function refreshCommercialCapabilityContexts(): Promise<void> {
   const { canRunCrossEnvironmentDiff, shouldShowComparisonTeaser } = await import("../../product/capabilities/capabilityResolver.js");
 
   await vscode.commands.executeCommand("setContext", "dvQuickRun.crossEnvironmentDiffAvailable", canRunCrossEnvironmentDiff());
   await vscode.commands.executeCommand("setContext", "dvQuickRun.crossEnvironmentDiffTeaserAvailable", shouldShowComparisonTeaser());
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (value === undefined || value === null) {
-    return "Not specified";
-  }
-
-  const parsed = Date.parse(value);
-
-  return Number.isNaN(parsed) ? value : new Date(parsed).toISOString().slice(0, 10);
-}
-
-function formatEntitlementExpiry(source: string | undefined, expiresAt: string | null | undefined): string {
-  if (source === "online" && expiresAt === null) {
-    return "Subscription: Active";
-  }
-
-  return `Expires: ${formatDate(expiresAt)}`;
 }
 
 async function activateProLicenseCommand(context: vscode.ExtensionContext): Promise<void> {
@@ -40,155 +29,171 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
     return;
   }
 
-  const defaultInstanceName = `${os.hostname()} / VS Code`;
+  const defaultInstanceName = "VS Code device";
   const instanceName = await vscode.window.showInputBox({
     title: "Activate DVQR Pro",
-    prompt: "Enter a device name for this activation.",
+    prompt: "Enter a device label to share with the licensing provider.",
     value: defaultInstanceName,
     ignoreFocusOut: true,
-    validateInput: (value) => value.trim().length === 0 ? "Device name is required." : undefined
+    validateInput: (value) => value.trim().length === 0 || value.trim().length > 128 ? "Use a device label of 1–128 characters." : undefined
   });
 
   if (instanceName === undefined) {
     return;
   }
 
-  const { persistEntitlementCache } = await import("../../product/capabilities/entitlementResolver.js");
-  const { LemonSqueezyLicenseClient } = await import("../../product/capabilities/onlineActivation/lemonSqueezyLicenseClient.js");
-  const { resolveLemonSqueezyRuntimeConfig } = await import("../../product/capabilities/onlineActivation/lemonSqueezyRuntimeConfig.js");
-  const { activateOnlinePro } = await import("../../product/capabilities/onlineActivation/onlineProActivationService.js");
-  const { storeOnlineLicenseKey } = await import("../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js");
-  const runtimeConfig = await resolveLemonSqueezyRuntimeConfig();
-  const result = await vscode.window.withProgress({
-    location: vscode.ProgressLocation.Notification,
-    title: "Activating DVQR Pro...",
-    cancellable: false
-  }, async () => activateOnlinePro({
-    licenseKey,
-    instanceName,
-    client: new LemonSqueezyLicenseClient({
-      pathfinderVariantIds: runtimeConfig.pathfinderVariantIds
-    }),
-    persistCache: persistEntitlementCache
-  }));
+  const outcome = await runCommercialOperation(async (): Promise<{ message: string; success: boolean; portal?: boolean }> => {
+    const { persistEntitlementCache, resolveEntitlement, clearEntitlementCache } = await import("../../product/capabilities/entitlementResolver.js");
+    const existing = resolveEntitlement();
+    const provider = providerForNewLicense(licenseKey);
+    const priorKey = await readOnlineLicenseKey(context.secrets);
+    const sameKey = priorKey?.trim() === licenseKey.trim();
+    if (existing.source === "online" && existing.providerInstanceId && !(provider === "polar" && sameKey && existing.provider === "polar")) {
+      return { success: false, message: "An online device activation already exists. Deactivate it before activating another licence." };
+    }
+    const registration = provider === "polar"
+      ? (sameKey ? polarRegistrationFromEntitlement(existing) : undefined) ?? await readPolarRegistration(context.secrets, licenseKey)
+      : undefined;
+    const client = await createOnlineLicenseClient(provider);
+    if (!client) {
+      return { success: false, message: "Unrecognized DVQR licence key format. Check the key in your customer portal." };
+    }
+    const { activateOnlinePro } = await import("../../product/capabilities/onlineActivation/onlineProActivationService.js");
+    if (registration && sameKey && existing.source === "online" && existing.provider === "polar") {
+      try { await storePolarRegistration(context.secrets, licenseKey, registration); } catch { /* Fail closed even if recovery storage is unavailable. */ }
+    }
+    const result = await vscode.window.withProgress({
+      location: vscode.ProgressLocation.Notification,
+      title: "Activating DVQR Pro...",
+      cancellable: false
+    }, async () => activateOnlinePro({
+      licenseKey,
+      instanceName,
+      registration,
+      client,
+      persistCache: async (cache) => {
+        const verifiedRegistration = polarRegistrationFromEntitlement(cache);
+        if (verifiedRegistration) await storePolarRegistration(context.secrets, licenseKey, verifiedRegistration);
+        await storeOnlineLicenseKey(context.secrets, licenseKey.trim());
+        await persistEntitlementCache(cache);
+      }
+    }));
 
-  await refreshCommercialCapabilityContexts();
+    if (!result.activated && result.activation.status !== "unavailable" &&
+        sameKey && existing.source === "online" && existing.provider === "polar") {
+      await clearEntitlementCache();
+    }
+    await refreshCommercialCapabilityContexts();
 
-  if (!result.activated) {
-    await vscode.window.showWarningMessage(result.activation.message);
-    return;
+    if (!result.activated) return { success: false, message: result.activation.message, portal: provider === "polar" };
+    return { success: true, message: result.cache?.supporterTags?.includes("Pathfinder") === true
+        ? "DVQR Pro activated. DVQR Pathfinder • Early Supporter recognition is now active locally."
+        : "DVQR Pro activated. Pro capabilities are now available locally." };
+  });
+  // Interactive notifications are deliberately outside the commercial mutation queue.
+  if (outcome.success) {
+    await vscode.window.showInformationMessage(outcome.message);
+  } else {
+    const action = outcome.portal
+      ? await vscode.window.showWarningMessage(outcome.message, "Open Customer Portal")
+      : await vscode.window.showWarningMessage(outcome.message);
+    if (action === "Open Customer Portal") await openPolarPortal();
   }
-
-  await storeOnlineLicenseKey(context.secrets, licenseKey);
-  await vscode.window.showInformationMessage(
-    result.cache?.supporterTags?.includes("Pathfinder") === true
-      ? "DVQR Pro activated. DVQR Pathfinder • Early Supporter recognition is now active locally."
-      : "DVQR Pro activated. Pro capabilities are now available locally."
-  );
 }
 
 async function showLicenseStatusCommand(): Promise<void> {
   const { resolveEntitlement } = await import("../../product/capabilities/entitlementResolver.js");
-  const entitlement = resolveEntitlement();
-  const enabledCapabilities = entitlement.manifest?.grants
-    .filter((grant) => grant.enabled)
-    .map((grant) => grant.capabilityId)
-    .join(", ") || "Free/default capabilities";
-  const lines = [
-    `DVQR License Status: ${entitlement.plan.toUpperCase()}`,
-    `State: ${entitlement.status ?? "valid"}`,
-    `Source: ${entitlement.source ?? "configuration"}`,
-    formatEntitlementExpiry(entitlement.source, entitlement.expiresAt)
-  ];
-
-  if (entitlement.lastVerifiedAt !== undefined) {
-    lines.push(`Last verified: ${formatDate(entitlement.lastVerifiedAt)}`);
+  const { resolveCapabilityManifest } = await import("../../product/capabilities/capabilityResolver.js");
+  // Re-resolve on return from the capabilities view; this is a read-only projection.
+  while (true) {
+    const entitlement = resolveEntitlement();
+    const presentation = createLicenseStatusPresentation(entitlement, resolveCapabilityManifest(entitlement));
+    const selected = await vscode.window.showQuickPick<LicenseStatusRow>(presentation.rows, {
+      title: "DV Quick Run — Licence Status",
+      placeHolder: "Local time · Select an account action or view capabilities",
+      ignoreFocusOut: true,
+      matchOnDescription: true
+    });
+    if (selected?.action === "portal") {
+      await openPolarPortal();
+      return;
+    }
+    if (selected?.action !== "capabilities") return;
+    const back = { label: "$(arrow-left) Back to licence status" };
+    const capability = await vscode.window.showQuickPick([back, ...presentation.capabilities], {
+      title: "DV Quick Run — Enabled Capabilities",
+      placeHolder: "Registered entitlement capabilities (read-only)",
+      ignoreFocusOut: true,
+      matchOnDetail: true
+    });
+    if (capability !== back && capability?.label !== back.label) return;
   }
-  if (entitlement.refreshDueAt !== undefined) {
-    lines.push(`Refresh due: ${formatDate(entitlement.refreshDueAt)}`);
-  }
-  if (entitlement.graceExpiresAt !== undefined) {
-    lines.push(`Grace until: ${formatDate(entitlement.graceExpiresAt)}`);
-  }
-  if (entitlement.supporterTags !== undefined && entitlement.supporterTags.length > 0) {
-    lines.push(`Supporter: ${entitlement.supporterTags.map(formatEntitlementSupporterTag).join(", ")}`);
-  }
-
-  lines.push(`Capabilities: ${enabledCapabilities}`);
-
-  await vscode.window.showInformationMessage(lines.join(" | "));
 }
 
 async function deactivateProLicenseCommand(context: vscode.ExtensionContext): Promise<void> {
   const { resolveEntitlement, clearEntitlementCache } = await import("../../product/capabilities/entitlementResolver.js");
-  const entitlement = resolveEntitlement();
-
-  if (entitlement.source !== "online") {
-    const clearLocal = await vscode.window.showWarningMessage(
-      "No Online Pro activation is currently active. Clear the local entitlement cache anyway?",
-      { modal: true },
-      "Clear Local Cache"
-    );
-
-    if (clearLocal === "Clear Local Cache") {
-      const { clearOnlineLicenseKey } = await import("../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js");
-      await clearEntitlementCache();
-      await clearOnlineLicenseKey(context.secrets);
-      await refreshCommercialCapabilityContexts();
-      await vscode.window.showInformationMessage("DVQR local entitlement cache cleared. DVQR has continued in Free mode.");
-    }
-
-    return;
-  }
-
-  const confirm = await vscode.window.showWarningMessage(
-    "Deactivate DVQR Pro on this machine?",
-    { modal: true },
-    "Deactivate"
-  );
-
-  if (confirm !== "Deactivate") {
-    return;
-  }
-
-  const { readOnlineLicenseKey, clearOnlineLicenseKey } = await import("../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js");
-  const licenseKey = await readOnlineLicenseKey(context.secrets);
-
-  if (licenseKey === undefined || entitlement.providerInstanceId === undefined) {
+  const { clearOnlineLicenseKey } = await import("../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js");
+  const initial = resolveEntitlement();
+  // Ignore routine refresh timestamps, but never clear a different licence installed
+  // while a confirmation dialog was open.
+  const identity = (value: ReturnType<typeof resolveEntitlement>) => JSON.stringify([
+    value.source, value.provider, value.providerLicenseId, value.providerInstanceId,
+    value.source === "online" ? undefined : value.cachedAt
+  ]);
+  const initialIdentity = identity(initial);
+  const matches = () => identity(resolveEntitlement()) === initialIdentity;
+  const changed = "DVQR licence state changed while the confirmation was open. Run the command again.";
+  const clearLocal = async () => {
     await clearEntitlementCache();
     await clearOnlineLicenseKey(context.secrets);
     await refreshCommercialCapabilityContexts();
-    await vscode.window.showInformationMessage("DVQR local Online Pro entitlement cleared. DVQR has continued in Free mode.");
-    return;
-  }
+  };
+  const online = initial.source === "online";
+  const choice = online ? "Deactivate" : "Clear Local Cache";
+  const confirm = await vscode.window.showWarningMessage(
+    online ? "Deactivate DVQR Pro on this machine?" : "No Online Pro activation is currently active. Clear the local entitlement cache anyway?",
+    { modal: true }, choice
+  );
+  if (confirm !== choice) return;
 
-  const { LemonSqueezyLicenseClient } = await import("../../product/capabilities/onlineActivation/lemonSqueezyLicenseClient.js");
-  const { resolveLemonSqueezyRuntimeConfig } = await import("../../product/capabilities/onlineActivation/lemonSqueezyRuntimeConfig.js");
-  const runtimeConfig = await resolveLemonSqueezyRuntimeConfig();
-  const result = await vscode.window.withProgress({
-    location: vscode.ProgressLocation.Notification,
-    title: "Deactivating DVQR Pro...",
-    cancellable: false
-  }, async () => new LemonSqueezyLicenseClient({
-    pathfinderVariantIds: runtimeConfig.pathfinderVariantIds
-  }).deactivateLicense(licenseKey, entitlement.providerInstanceId!));
+  const outcome = await runCommercialOperation(async (): Promise<{ message: string; retryClear?: boolean; warning?: boolean }> => {
+    if (!matches()) return { message: changed, warning: true };
+    const entitlement = resolveEntitlement();
+    const licenseKey = online ? await readOnlineLicenseKey(context.secrets) : undefined;
+    if (!online || !licenseKey || !entitlement.providerInstanceId) {
+      await clearLocal();
+      return { message: "DVQR local entitlement cache cleared. DVQR has continued in Free mode." };
+    }
+    const client = await createOnlineLicenseClient(entitlement.provider);
+    const result = await vscode.window.withProgress({
+      location: vscode.ProgressLocation.Notification,
+      title: "Deactivating DVQR Pro...",
+      cancellable: false
+    }, async () => client ? client.deactivateLicense(licenseKey, entitlement.providerInstanceId!) : { deactivated: false, message: "Unknown licensing provider. Clear the local activation or contact support." });
+    if (!result.deactivated) return { message: result.message, retryClear: true };
+    await clearLocal();
+    return { message: result.message };
+  });
 
-  if (!result.deactivated) {
-    const clearLocal = await vscode.window.showWarningMessage(
-      `${result.message} Clear the local entitlement cache anyway?`,
-      { modal: true },
-      "Clear Local Cache"
+  if (outcome.retryClear) {
+    const confirmClear = await vscode.window.showWarningMessage(
+      outcome.message + " Clear the local entitlement cache anyway?", { modal: true }, "Clear Local Cache"
     );
-
-    if (clearLocal !== "Clear Local Cache") {
+    if (confirmClear !== "Clear Local Cache") return;
+    const cleared = await runCommercialOperation(async () => {
+      if (!matches()) return false;
+      await clearLocal();
+      return true;
+    });
+    if (!cleared) {
+      await vscode.window.showWarningMessage(changed);
       return;
     }
+    await vscode.window.showInformationMessage("DVQR local entitlement cache cleared. DVQR has continued in Free mode.");
+    return;
   }
-
-  await clearEntitlementCache();
-  await clearOnlineLicenseKey(context.secrets);
-  await refreshCommercialCapabilityContexts();
-  await vscode.window.showInformationMessage(result.deactivated ? result.message : "DVQR local entitlement cache cleared. DVQR has continued in Free mode.");
+  if (outcome.warning) await vscode.window.showWarningMessage(outcome.message);
+  else await vscode.window.showInformationMessage(outcome.message);
 }
 
 export function registerOnlineProLicenseCommands(context: vscode.ExtensionContext): void {

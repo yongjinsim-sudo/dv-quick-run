@@ -11,6 +11,18 @@ export interface EntitlementStorage {
 }
 
 let entitlementStorage: EntitlementStorage | undefined;
+const entitlementListeners = new Set<() => void>();
+
+export function onEntitlementChanged(listener: () => void): { dispose(): void } {
+  entitlementListeners.add(listener);
+  return { dispose: () => { entitlementListeners.delete(listener); } };
+}
+
+function notifyEntitlementChanged(): void {
+  for (const listener of entitlementListeners) {
+    try { listener(); } catch { /* A projection failure cannot change canonical entitlement. */ }
+  }
+}
 
 export function initializeEntitlementRuntime(context: vscode.ExtensionContext): void {
   entitlementStorage = context.globalState;
@@ -108,6 +120,7 @@ export function resolveEntitlement(now: Date = new Date()): EntitlementContext {
     if (cached.cache.providerVariantId !== undefined) {
       entitlement.providerVariantId = cached.cache.providerVariantId;
     }
+    if (cached.cache.providerBenefitId !== undefined) entitlement.providerBenefitId = cached.cache.providerBenefitId;
     if (cached.cache.supporterTags !== undefined && cached.cache.supporterTags.length > 0) {
       entitlement.supporterTags = [...cached.cache.supporterTags];
     }
@@ -126,6 +139,10 @@ export function resolveEntitlement(now: Date = new Date()): EntitlementContext {
       refreshDueAt: cached.cache?.refreshDueAt,
       graceExpiresAt: cached.cache?.graceExpiresAt,
       message: cached.message,
+      provider: cached.cache?.provider,
+      providerLicenseId: cached.cache?.providerLicenseId,
+      providerInstanceId: cached.cache?.providerInstanceId,
+      providerBenefitId: cached.cache?.providerBenefitId,
       supporterTags: cached.cache?.supporterTags
     };
   }
@@ -135,8 +152,10 @@ export function resolveEntitlement(now: Date = new Date()): EntitlementContext {
 
 export async function persistEntitlementCache(cache: StoredEntitlementCache): Promise<void> {
   await entitlementStorage?.update(entitlementCacheKey, cache);
+  notifyEntitlementChanged();
 }
 
 export async function clearEntitlementCache(): Promise<void> {
   await entitlementStorage?.update(entitlementCacheKey, undefined);
+  notifyEntitlementChanged();
 }
