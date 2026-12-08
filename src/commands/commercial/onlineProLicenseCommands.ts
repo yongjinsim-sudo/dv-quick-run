@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { createOnlineLicenseClient, providerForNewLicense } from "../../product/capabilities/onlineActivation/onlineLicenseClientFactory.js";
 import { runCommercialOperation } from "../../product/capabilities/onlineActivation/commercialOperationLock.js";
-import { formatEntitlementSupporterTag } from "../../product/capabilities/entitlementTypes.js";
+import { createLicenseStatusPresentation, type LicenseStatusRow } from "./licenseStatusPresentation.js";
 import { readOnlineLicenseKey, storeOnlineLicenseKey, readPolarRegistration, storePolarRegistration, polarRegistrationFromEntitlement } from "../../product/capabilities/onlineActivation/onlineEntitlementSecrets.js";
 
 const polarCustomerPortal = "https://polar.sh/dv-forgelab/portal";
@@ -14,24 +14,6 @@ async function refreshCommercialCapabilityContexts(): Promise<void> {
 
   await vscode.commands.executeCommand("setContext", "dvQuickRun.crossEnvironmentDiffAvailable", canRunCrossEnvironmentDiff());
   await vscode.commands.executeCommand("setContext", "dvQuickRun.crossEnvironmentDiffTeaserAvailable", shouldShowComparisonTeaser());
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (value === undefined || value === null) {
-    return "Not specified";
-  }
-
-  const parsed = Date.parse(value);
-
-  return Number.isNaN(parsed) ? value : new Date(parsed).toISOString().replace("T", " ").replace(".000Z", " UTC");
-}
-
-function formatEntitlementExpiry(source: string | undefined, expiresAt: string | null | undefined): string {
-  if (source === "online" && expiresAt === null) {
-    return "Subscription: provider-verified (no fixed licence expiry reported)";
-  }
-
-  return `Expires: ${formatDate(expiresAt)}`;
 }
 
 async function activateProLicenseCommand(context: vscode.ExtensionContext): Promise<void> {
@@ -121,44 +103,31 @@ async function activateProLicenseCommand(context: vscode.ExtensionContext): Prom
 
 async function showLicenseStatusCommand(): Promise<void> {
   const { resolveEntitlement } = await import("../../product/capabilities/entitlementResolver.js");
-  const entitlement = resolveEntitlement();
-  const enabledCapabilities = entitlement.manifest?.grants
-    .filter((grant) => grant.enabled)
-    .map((grant) => grant.capabilityId)
-    .join(", ") || "Free/default capabilities";
-  const lines = [
-    `DVQR License Status: ${entitlement.plan.toUpperCase()}`,
-    `State: ${entitlement.status ?? "valid"}`,
-    `Source: ${entitlement.source ?? "configuration"}`,
-    ...(entitlement.provider ? [`Provider: ${entitlement.provider}`] : []),
-    entitlement.plan === "pro" ? formatEntitlementExpiry(entitlement.source, entitlement.expiresAt) : "Pro entitlement not active"
-  ];
-
-  if (entitlement.lastVerifiedAt !== undefined) {
-    lines.push(`Last verified: ${formatDate(entitlement.lastVerifiedAt)}`);
+  const { resolveCapabilityManifest } = await import("../../product/capabilities/capabilityResolver.js");
+  // Re-resolve on return from the capabilities view; this is a read-only projection.
+  while (true) {
+    const entitlement = resolveEntitlement();
+    const presentation = createLicenseStatusPresentation(entitlement, resolveCapabilityManifest(entitlement));
+    const selected = await vscode.window.showQuickPick<LicenseStatusRow>(presentation.rows, {
+      title: "DV Quick Run — Licence Status",
+      placeHolder: "Local time · Select an account action or view capabilities",
+      ignoreFocusOut: true,
+      matchOnDescription: true
+    });
+    if (selected?.action === "portal") {
+      await openPolarPortal();
+      return;
+    }
+    if (selected?.action !== "capabilities") return;
+    const back = { label: "$(arrow-left) Back to licence status" };
+    const capability = await vscode.window.showQuickPick([back, ...presentation.capabilities], {
+      title: "DV Quick Run — Enabled Capabilities",
+      placeHolder: "Registered entitlement capabilities (read-only)",
+      ignoreFocusOut: true,
+      matchOnDetail: true
+    });
+    if (capability !== back && capability?.label !== back.label) return;
   }
-  if (entitlement.refreshDueAt !== undefined) {
-    lines.push(`Refresh due: ${formatDate(entitlement.refreshDueAt)}`);
-  }
-  if (entitlement.graceExpiresAt !== undefined) {
-    lines.push(`Grace until: ${formatDate(entitlement.graceExpiresAt)}`);
-  }
-  if (entitlement.supporterTags !== undefined && entitlement.supporterTags.length > 0) {
-    lines.push(`Supporter: ${entitlement.supporterTags.map(formatEntitlementSupporterTag).join(", ")}`);
-  }
-
-  lines.push(`Capabilities: ${enabledCapabilities}`);
-
-  // A structured native Quick Pick avoids a large notification and does not require a new webview.
-  const items: vscode.QuickPickItem[] = lines.map(line => {
-    const split = line.indexOf(": ");
-    return split < 0 ? { label: line } : { label: line.slice(0, split), detail: line.slice(split + 2) };
-  });
-  if (entitlement.provider === "polar" || entitlement.plan === "free") {
-    items.push({ label: "Open Polar Customer Portal", description: "Manage subscription and device activations" });
-  }
-  const selected = await vscode.window.showQuickPick(items, { title: "DV Quick Run — Licence Status", placeHolder: "Licence details and account actions", ignoreFocusOut: true, matchOnDetail: true });
-  if (selected?.label === "Open Polar Customer Portal") await openPolarPortal();
 }
 
 async function deactivateProLicenseCommand(context: vscode.ExtensionContext): Promise<void> {
