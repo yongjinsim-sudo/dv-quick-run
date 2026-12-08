@@ -6,6 +6,45 @@ This project follows the principles of [Keep a Changelog](https://keepachangelog
 
 ---
 
+## DV Quick Run v1.0.2 — Polar Licensing Transition (Unreleased)
+
+A focused commercial lifecycle release. The stable v1 investigation, evidence, execution and Free/Pro capability contracts remain unchanged.
+
+### Added
+
+- Provider-neutral online licensing with Polar activation, validation and deactivation through public customer-facing endpoints, explicitly pinned to API version 2026-10.
+- Support for Polar Pathfinder and standard Online Pro entitlements, with three device registrations and 14-day card-free trials on the configured online plans.
+- Secure, key-bound device registration recovery metadata, separate from entitlement authority. Reuse a verified existing registration after remote invalidation rather than consume another slot.
+- Periodic Polar verification, a bounded online grace lease and automatic recovery from temporary connectivity failure.
+- Live managed MCP entitlement projection with a 15-second heartbeat and maximum 45-second process lease, capped by the canonical entitlement deadline.
+- Customer portal navigation and specific guidance for confirmed device-limit, inactive and expired licence responses.
+
+### Changed
+
+- Licence Status uses a compact native VS Code picker, local-time display, explicit stale/expired states, and a separate registry-labelled capability list.
+- Commercial mutation serialization excludes interactive prompts and notifications while retaining state-change and provider-operation serialization.
+- Managed MCP launch supplies its entitlement configuration in both initial discovery and late resolution; the running dispatcher checks the live lease on each tool call.
+- Commercial purchase navigation uses the first-party pricing page for coordinated provider cutover.
+
+### Compatibility and security
+
+- Existing compatible Lemon Squeezy online keys remain on their transitional provider route; no cross-provider fallback.
+- Existing signed Offline Pro licences retain the original format, verification key, expiry and capability semantics. They are independent of Polar device limits and online checks.
+- No merchant API credentials, billing database, webhook or Dataverse operational data is required for the distributed licensing client.
+- Dataverse authentication, active environment, evidence semantics, preview/confirmation safeguards and existing capability allocation are unchanged.
+
+### Qualification
+
+- Live production trial checkout, device activation/deactivation, restart persistence, automatic validation, fourth-device rejection and customer-managed replacement demonstrated.
+- Remote disable/restore and same-device reactivation preserved the original registration without consuming an extra slot.
+- Network outage produced Pro/stale, then Free/expired, followed by automatic Pro recovery on reconnect.
+- Running MCP Pro → Free → Pro transition verified against the same process using a read-only Pro tool.
+- Existing offline licence import, more than fifteen minutes disconnected and disconnected extension-host restart demonstrated; offline MCP lease publication verified. A disconnected cloud Copilot invocation was not possible.
+- Compact Free, Offline Pro and Online Pro status views, local dates and capability lists visually verified. The revised fourth-device message has mocked coverage; repeat live message test waived after the original enforcement test.
+- Final full regression suite, packaged VSIX qualification, actual trial-driven benefit revocation, version alignment and coordinated website/Marketplace release remain pending. No release date claimed.
+
+---
+
 ## DV Quick Run v1.0.1 — Capability Explorer Responsive Layout
 
 ### Changed
