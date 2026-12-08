@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { DVFORGELAB_PRODUCTS_URL, DVFORGELAB_STORE_URL, DVQR_PRICING_URL } from "../product/capabilities/commercialLinks.js";
 
-const WELCOME_KEY = "dvQuickRun.welcome.v1_0_0.seen";
+const WELCOME_KEY = "dvQuickRun.welcome.v1_0_2.seen";
 
 function escapeHtml(value: string): string {
   return value
@@ -11,14 +11,15 @@ function escapeHtml(value: string): string {
     .replace(/\"/g, "&quot;");
 }
 
-function renderWelcomeHtml(webview: vscode.Webview, iconUri: vscode.Uri): string {
+function renderWelcomeHtml(webview: vscode.Webview, iconUri: vscode.Uri, version: string): string {
+  const displayVersion = escapeHtml(version);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource}; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DV Quick Run v1.0.1</title>
+<title>DV Quick Run v${displayVersion}</title>
 <style>
   :root {
     color-scheme: dark;
@@ -107,9 +108,24 @@ function renderWelcomeHtml(webview: vscode.Webview, iconUri: vscode.Uri): string
     <section class="hero">
       <img src="${iconUri}" alt="DV Quick Run">
       <div>
-        <div class="eyebrow">DV Quick Run v1.0.1</div>
+        <div class="eyebrow">DV Quick Run v${displayVersion}</div>
         <h1>Investigate Dataverse with evidence, not guesswork.</h1>
         <p class="subtitle">DV Quick Run is a Dataverse investigation workbench for VS Code. Query and explain data, understand metadata and relationships, inspect runtime and operational context, preserve evidence, compare environments, reconstruct timelines, and carry investigations through to bounded Mini RCA and handoff.</p>
+      </div>
+    </section>
+
+    <section class="section journey">
+      <div class="eyebrow">What's new in v1.0.2</div>
+      <h2>A smoother Pro licensing experience</h2>
+      <p class="subtitle">DV Quick Run is moving from Lemon Squeezy to Polar for new online Pro subscriptions. Existing compatible online licences retain their original provider route, and valid signed Offline Pro licences remain supported without changes to their signed expiry or offline verification.</p>
+      <div class="mcp-steps">
+        <div class="step"><strong>Try Pro without a card</strong><span>New Polar online plans support a 14-day trial without a payment method at signup. See current offers on our pricing page.</span></div>
+        <div class="step"><strong>Manage your devices</strong><span>Polar online licences support up to three registered devices. Manage your subscription and registrations through the customer portal.</span></div>
+        <div class="step"><strong>Clearer licence status</strong><span>View your plan, local verification times and enabled capabilities. Online Pro now handles temporary connectivity loss and keeps local MCP entitlement in sync.</span></div>
+      </div>
+      <div class="actions">
+        <button class="primary" data-action="licenseStatus">View Licence Status</button>
+        <button data-action="pricing">View Pro Plans</button>
       </div>
     </section>
 
@@ -205,7 +221,7 @@ function renderWelcomeHtml(webview: vscode.Webview, iconUri: vscode.Uri): string
 async function showV0141WelcomePanel(context: vscode.ExtensionContext): Promise<void> {
   const panel = vscode.window.createWebviewPanel(
     "dvQuickRunWelcomeV0159",
-    "DV Quick Run v1.0.1",
+    `DV Quick Run v${context.extension.packageJSON.version as string}`,
     vscode.ViewColumn.One,
     {
       enableScripts: true,
@@ -215,10 +231,15 @@ async function showV0141WelcomePanel(context: vscode.ExtensionContext): Promise<
   );
 
   const iconUri = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, "images", "icon.png"));
-  panel.webview.html = renderWelcomeHtml(panel.webview, iconUri);
+  panel.webview.html = renderWelcomeHtml(panel.webview, iconUri, context.extension.packageJSON.version as string);
 
   panel.webview.onDidReceiveMessage(async (message: { readonly type?: string; readonly action?: string }) => {
     if (message?.type !== "action") {
+      return;
+    }
+
+    if (message.action === "licenseStatus") {
+      await vscode.commands.executeCommand("dvQuickRun.licenseStatus");
       return;
     }
 
